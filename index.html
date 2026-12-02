@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>众愿</title>
+<style>
+* { box-sizing: border-box; }
+html, body { margin: 0; min-height: 100%; background: #0b0705; }
+body { display: grid; place-items: center; min-height: 100svh; }
+main { width: min(100vw, 177.7778svh); }
+.stage { position: relative; aspect-ratio: 16 / 9; overflow: hidden; touch-action: none; container-type: inline-size; }
+video, canvas, .controls, .targets { position: absolute; inset: 0; width: 100%; height: 100%; }
+video { object-fit: contain; }
+.controls, .targets { pointer-events: none; }
+button { cursor: pointer; touch-action: manipulation; }
+button:focus-visible { outline: 2px solid #ffe6ac; outline-offset: 3px; }
+.target { position: absolute; pointer-events: auto; border: 0; padding: 0; background: transparent; border-radius: 50%; transform: translate(-50%, -50%); }
+.control { position: absolute; pointer-events: auto; left: 50%; transform: translate(-50%, -50%); border: 0; }
+.control.start { top: 91%; min-width: 115px; width: 21%; min-height: 40px; height: 12%; background: transparent; }
+.control.retry { display: grid; place-items: center; top: 50%; width: 64px; height: 64px; border-radius: 50%; background: #22130bea; border: 1px solid #d7aa61; color: #ffd98f; box-shadow: 0 0 40px #efaa4544; }
+.control.retry[hidden] { display: none; }
+.control.retry::before {
+  content: ''; width: 25px; height: 25px; border: 3px solid currentColor;
+  border-right-color: transparent; border-radius: 50%; transform: rotate(-30deg);
+}
+.control.retry::after {
+  content: ''; position: absolute; top: 16px; right: 15px;
+  border: 6px solid transparent; border-left: 9px solid currentColor; border-right: 0; transform: rotate(35deg);
+}
+.cover-music {
+  position: absolute; right: 3%; bottom: 5%; width: 44px; height: 44px;
+  display: grid; place-items: center; pointer-events: auto; border-radius: 50%;
+  border: 1px solid #dcad6677; background: #21150bbd; color: #ffe19d; font: 23px system-ui;
+}
+.cover-music[hidden] { display: none; }
+.drag-gear { position: absolute; pointer-events: auto; border: 0; padding: 0; background: transparent; cursor: grab; touch-action: none; }
+.drag-gear:active { cursor: grabbing; }
+.cover.launching { animation: cover-out .58s ease-out both; }
+.launch-effect { display: none; position: absolute; left: 50%; top: 91%; width: 1px; height: 1px; color: #ffe098; pointer-events: none; }
+.launch-effect.active { display: block; }
+.launch-effect::before, .launch-effect::after { content: ''; position: absolute; border-radius: 50%; }
+.launch-effect::before {
+  inset: -38px; border: 2px solid currentColor; box-shadow: 0 0 19px #ffa837, inset 0 0 14px #ffa837;
+  animation: launch-ring .58s ease-out both;
+}
+.launch-effect::after {
+  inset: -88px; background: radial-gradient(ellipse, #fff3b8df 0, #ffbe4d82 29%, #ed8c2300 66%);
+  animation: launch-ring .53s ease-out both;
+}
+@keyframes launch-ring { from { transform: scale(.35,.19); opacity: 1; } to { transform: scale(3.1,1.38); opacity: 0; } }
+@keyframes cover-out { 0%, 15% { opacity: 1; } 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .launch-effect::before, .launch-effect::after, .cover.launching { animation-duration: .2s; }
+}
+.cover { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.chapter-nav {
+  position: absolute; z-index: 10; top: clamp(8px, 1.8cqw, 28px); right: clamp(8px, 2.2cqw, 35px);
+  display: flex; align-items: center; gap: clamp(1px, .35cqw, 6px);
+  padding: 3px 7px;
+}
+.chapter-nav button {
+  position: relative; min-width: 30px; min-height: 34px; padding: .25em .45em .35em;
+  border: 0; background: transparent; color: #fff; line-height: 1.2;
+  font: 400 clamp(14px, 1.35cqw, 22px) "Songti SC", "STSong", serif;
+  text-shadow: 0 1px 4px #000, 0 0 10px #000a;
+  transition: color .18s;
+}
+.chapter-nav button:hover { color: #ffe0a0; }
+.chapter-nav button:focus-visible {
+  outline: none; color: #ffe0a0; text-decoration: underline; text-underline-offset: .3em;
+}
+.chapter-nav button[aria-current="page"] { color: #ffe0a0; }
+.chapter-nav button[aria-current="page"]::after {
+  content: ''; position: absolute; left: 25%; right: 25%; bottom: 1px; height: 1px; background: currentColor;
+}
+.chapter-nav button:disabled { opacity: .45; cursor: wait; }
+@media (pointer: coarse) {
+  .chapter-nav button { min-width: 40px; min-height: 44px; }
+}
+</style>
+<main>
+  <div class="stage" id="stage">
+    <video id="story" src="assets/story.mp4" preload="auto" playsinline></video>
+    <canvas id="game" width="1600" height="900" aria-label="众愿游戏画面"></canvas>
+    <p class="sr-only" id="chapter-help" hidden>
+      <span id="chapter-help-text"></span>
+    </p>
+    <div class="targets" id="targets" role="group" aria-label="士兵身上的愿力"></div>
+    <img class="cover" id="cover" src="assets/cover.jpg" alt="众愿游戏封面">
+    <span class="launch-effect" id="launch-effect" aria-hidden="true"></span>
+    <div class="controls">
+      <button class="control start" id="start" type="button" aria-label="开始游戏" disabled></button>
+      <button class="control retry" id="retry" type="button" aria-label="重试本幕" hidden></button>
+      <button class="cover-music" id="cover-music" type="button" aria-label="播放封面音乐" hidden>♪</button>
+      <button class="drag-gear" id="drag-gear" type="button" hidden></button>
+    </div>
+    <span class="sr-only" role="status" id="status"></span>
+    <nav class="chapter-nav" aria-label="章节导航">
+      <button id="nav-home" type="button" aria-label="游戏首页" aria-current="page">首页</button>
+      <button id="nav-opening" type="button" aria-label="序章" disabled>序</button>
+      <button id="nav-war" type="button" aria-label="第一章：战争" disabled>壹</button>
+      <button id="nav-rain" type="button" aria-label="第二章：干旱" disabled>贰</button>
+      <button id="nav-harvest" type="button" aria-label="第三章：丰收" disabled>叁</button>
+      <button id="nav-ending" type="button" aria-label="尾声：傩舞与片尾" disabled>尾</button>
+    </nav>
+  </div>
+</main>
+<script src="drum-sprites.js"></script>
+<script src="scenes.js"></script>
+<script src="chapter-help.js"></script>
+<script src="game.js"></script>
+</html>
